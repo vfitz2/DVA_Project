@@ -165,7 +165,7 @@ jupyter lab
 To rebuild everything run the notebooks/scripts in this order.
 
 1. Go to Data Collection + EDA Folder:
-    1. [Data Collection + EDA/data_retrevial.ipynb](<Data Collection + EDA/data_retrevial.ipynb>)
+    1. [Data Collection + EDA/data_retrevial.ipynb](<Data Collection + EDA/data_retrevial.ipynb>) (Takes ~30 min to run)
     2. EDA Files
         1. [Data Collection + EDA/eda_vfitz.ipynb](<Data Collection + EDA/eda_vfitz.ipynb>)
         2. [Data Collection + EDA/eda_mmcdowell.ipynb](<Data Collection + EDA/eda_mmcdowell.ipynb>)

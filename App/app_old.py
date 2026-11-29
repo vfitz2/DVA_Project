@@ -3,11 +3,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 import pickle
-import numpy as np
-
 DATA_PATH = Path(__file__).parent / "data" / "2025_preds_data.parquet"
 MODEL_PATH = Path(__file__).parent / "data" / "final_model.pkl"
-CELL_PATH = Path(__file__).parent / "data" / "cell_data.csv"
 
 MIN_PITCHES = 20   # zones with fewer pitches than this are left blank
 MAX_RATE = 0.30    
@@ -186,7 +183,8 @@ def make_table(zones):
 # UI Page
 st.set_page_config(page_title="ABS Challenge Planner", layout="wide")
 st.title("ABS Challenge Planner")
-mode = st.radio("Data source", ["Historical data", "New prediction"],
+
+mode = st.radio("Data source", ["Historical data w/o Clustering", "Historical data w/Clustering" , "New prediction"],
                 horizontal=True, label_visibility="collapsed")
 st.caption("Where is the umpire most likely to miss? Pick a situation to see which pitch "
            "locations are worth a challenge.")
@@ -293,10 +291,6 @@ def load_model_data(c):
     df = pd.read_parquet(DATA_PATH, columns=c)
     return df
 
-def load_cell_data():
-    df = pd.read_csv(CELL_PATH)
-    return df
-
 def render_predict():
     st.subheader("Predict a new pitch")
     cols = ['release_speed', 'release_spin_rate', 'pitch_cat', 'balls', 'strikes',
@@ -321,7 +315,7 @@ def render_predict():
                 "Pitch Spin Rate", 
                 data["release_spin_rate"].min(),
                 data["release_spin_rate"].max(), 
-                data["release_spin_rate"].mean()
+                data["release_spin_rate"].median()
                 )
             p_cat = st.selectbox("Pitch Category", list(data["pitch_cat"].unique()))
             balls = st.selectbox("Balls", list(data["balls"].unique()))
@@ -335,14 +329,14 @@ def render_predict():
                 "Strike Zone Top (ft)",
                 float(data["sz_top"].min()),
                 float(data["sz_top"].max()),
-                float(data["sz_top"].mean()),
+                float(data["sz_top"].median()),
                 step=0.1,
             )
             sz_bot = st.slider(
                 "Strike Zone Bottom (ft)",
                 float(data["sz_bot"].min()),
                 float(data["sz_bot"].max()),
-                float(data["sz_bot"].mean()),
+                float(data["sz_bot"].median()),
                 step=0.1,
             )
             called_strike = st.selectbox(
@@ -367,7 +361,10 @@ def render_predict():
             )
 
             hp_official_id =  model["ump_map"][hp_official_name]
-
+            high    = st.checkbox("High")
+            low     = st.checkbox("Low")
+            inside  = st.checkbox("Inside")
+            outside = st.checkbox("Outside")
             
 
             submitted = st.form_submit_button("Predict")
@@ -393,37 +390,22 @@ def render_predict():
         return zones  
 
     def predict_zones(B,user_vals):
-        rng = np.random.default_rng(42)
         hand = user_vals['stand']
-        flags = ["High", "Low", "Inside", "Outside"]
-        combos = load_cell_data().copy()
-        combos["share"] = combos["share"] * rng.uniform(0.99, 1.01, size=len(combos))
-        rows = []
-        filtered_combos = combos[flags]
-        
-
-        for record in filtered_combos.to_dict("records"):
-            row = {}
-            row.update(B["defaults"])
-            row.update(user_vals)
-            row.update(record)
-            rows.append(row)
-
-        X = pd.DataFrame(rows)[list(B["dtypes"])].astype(B["dtypes"])
-        combos["prob"] = B["model"].predict_proba(X)[:, 1] * combos["share"]
-        cell_prob = combos.groupby("cell")["prob"].sum()
-        probs = []
         rows = []
         keys = []
-
         for row in range (1,6):
             for col in range(-2,3):
                 batter_col = -col if hand == "L" else col
                 cell = (batter_col + 2) + ( (row - 1) * 5)
-                probs.append(cell_prob.loc[cell])
+                r = {
+                **B["defaults"], 
+                **user_vals, 
+                }
+                rows.append(r)
                 keys.append((col,row))
-
-        pred_df = pd.DataFrame(keys, columns=["zone_col", "zone_row"]).assign(wrong_call=probs, pred_prob=probs)
+        X = pd.DataFrame(rows)[list(B["dtypes"])].astype(B["dtypes"])
+        prob = B["model"].predict_proba(X)[:, 1]
+        pred_df = pd.DataFrame(keys, columns=["zone_col", "zone_row"]).assign(wrong_call=prob, pred_prob=prob)
         zones = summarize(pred_df, hand)
         zones["enough_data"] = True
         zones["n_pitches"] = 0
@@ -451,26 +433,281 @@ def render_predict():
         "pitch_number": pitch_number,
         "pitcher_days_since_prev_game": pitcher_days_since_prev_game,
         "hp_official_id": hp_official_id,
+        "High": high,
+        "Low": low,
+        "Inside": inside,
+        "Outside": outside,
         }
         zones = predict_zones(model, user_vals)
-        
-        # The two charts
-        st.caption("Viewed from behind the catcher. Inside/outside are relative to the batter. "
-                f"The dark outline is the strike zone. Zones with fewer than {MIN_PITCHES} pitches are left blank.")
-        left, right = st.columns(2)
-        with left:
-            st.subheader("Chance the call is wrong")
-            st.plotly_chart(make_chart(zones, show_challenge=False, threshold_pct=50), width="stretch")
-        with right:
-            st.subheader(f"Challenge map")
-            st.plotly_chart(make_chart(zones, show_challenge=True, threshold_pct=50), width="stretch")
-     
+        chance_wrong = zones["wrong_rate"].mean()
+        st.markdown(
+    f"<div style='font-size:56px; font-weight:700'>{chance_wrong:.2%}</div>",
+    unsafe_allow_html=True,
+)
+        st.caption("Average chance a call is wrong")
+
+        #st.dataframe(zones)
+        assert len(zones) == 25 and zones["wrong_rate"].between(0, 1).all()
         #pressed    = st.form_submit_button("Predict")
+
         
+def render_hist_cluster():
+
+    # Sidebar filters
+    with st.sidebar:
+        st.header("Batter")
+        batter_hand = st.radio("Bats", ["R", "L"], horizontal=True)
+        home_away = st.selectbox("Batting at", choices("home_away"))
+
+        st.header("Pitcher")
+        pitcher_hand = st.selectbox("Throws", choices("pitcher_hand"))
+        pitcher = st.selectbox("Pitcher", choices("pitcher"))
+        pitch_type = st.selectbox("Pitch type", choices("pitch_type"))
+
+        st.header("Game situation")
+        umpire = st.selectbox("Home plate umpire", choices("umpire"))
+        home_team = st.selectbox("Ballpark (home team)", choices("home_team"))
+        count = st.selectbox("Count (balls-strikes)", choices("count"))
+        inning = st.selectbox("Inning", choices("inning"))
+        outs = st.selectbox("Outs", choices("outs"))
+
+        st.header("Challenge rule")
+        threshold_pct = st.slider("Challenge when the chance the call is wrong is at least",
+                                min_value=1, max_value=40, value=10, format="%d%%")
+
+    # Apply the filters
+    filtered = data[data["batter_hand"] == batter_hand]
+    filters = {"home_away": home_away, "pitcher_hand": pitcher_hand, "pitcher": pitcher,
+            "pitch_type": pitch_type, "umpire": umpire, "home_team": home_team,
+            "count": count, "inning": inning, "outs": outs}
+    for column, value in filters.items():
+        if value != ALL:
+            filtered = filtered[filtered[column] == value]
+
+    if filtered.empty:
+        st.warning("No data for this combination of filters. Try loosening one of them.")
+        st.stop()
+
+    zones = summarize(filtered, batter_hand)
+    zones["challenge"] = zones["enough_data"] & ((zones["wrong_rate"] * 100).round() >= threshold_pct)
+    zones["recommendation"] = zones["challenge"].map({True: "Challenge", False: "Hold"})
+    zones.loc[~zones["enough_data"], "recommendation"] = "Too few pitches"
+
+    reliable = zones[zones["enough_data"]]
+    if reliable.empty:
+        st.warning(f"Every zone has fewer than {MIN_PITCHES} pitches. Try loosening a filter.")
+        st.stop()
+
+    # Headline numbers
+    best = reliable.sort_values("wrong_rate", ascending=False).iloc[0]
+    col1, col2, col3 = st.columns(3)
+    col1.metric("Zones worth a challenge", f"{zones['challenge'].sum()} of 25")
+    col2.metric("Best spot to challenge", best["long_name"],
+                f"{best['wrong_rate']:.0%} chance the call is wrong", delta_color="off")
+    col3.metric("Pitches behind this view", f"{zones['n_pitches'].sum():,}")
+
+    # The two charts
+    st.caption("Viewed from behind the catcher. Inside/outside are relative to the batter. "
+            f"The dark outline is the strike zone. Zones with fewer than {MIN_PITCHES} pitches are left blank.")
+    left, right = st.columns(2)
+    with left:
+        st.subheader("Chance the call is wrong")
+        st.plotly_chart(make_chart(zones, False, threshold_pct), width="stretch")
+    with right:
+        st.subheader(f"Challenge map (at {threshold_pct}% or higher)")
+        st.plotly_chart(make_chart(zones, True, threshold_pct), width="stretch")
+
+    # Tables
+    st.subheader("Best challenge spots")
+    table_settings = {
+        "Chance call is wrong": st.column_config.ProgressColumn(
+            format="%.0f%%", min_value=0, max_value=MAX_RATE * 100),
+        "Model score": st.column_config.NumberColumn(
+            format="%.0f%%",
+            help="Average model prediction. It runs well above the real miss rate, "
+                "so use it to compare zones, not as a true probability."),
+    }
+    st.dataframe(make_table(reliable).head(5), hide_index=True, width="stretch",
+                column_config=table_settings)
+    with st.expander("See all 25 zones"):
+        st.dataframe(make_table(zones), hide_index=True, width="stretch",
+                    column_config=table_settings)
+    st.caption(f"Data: {len(data):,} called pitches from the 2025 season.")
+
+@st.cache_resource
+def load_model():
+    with open(MODEL_PATH, "rb") as f:
+        model = pickle.load(f)
+    model["model"].set_params(xgb__device="cpu")
+    return model
+
+def load_model_data(c):
+    df = pd.read_parquet(DATA_PATH, columns=c)
+    return df
+
+def render_predict():
+    st.subheader("Predict a new pitch")
+    cols = ['release_speed', 'release_spin_rate', 'pitch_cat', 'balls', 'strikes',
+       'inning', 'outs_when_up', 'stand', 'p_throws',
+       'n_thruorder_pitcher', 'sz_top', 'sz_bot', 'called_strike',
+       'pitch_number', 'pitcher_days_since_prev_game', 'hp_official_id','hp_official_name'
+       ]
+    model = load_model()
+    data = load_model_data(cols)
+    with st.sidebar:
+        with st.form("predict_form"):
+            print(data["release_speed"].min())
+            stand = st.radio("Batter Side", list(data["stand"].unique()), horizontal=True)
+            p_throws = st.radio("Pitcher Side", list(data["p_throws"].unique()), horizontal=True)
+            speed = st.slider(
+                "Pitch Speed", 
+                data["release_speed"].min(), 
+                data["release_speed"].max(),
+                 data["release_speed"].median()
+                 )
+            spin = st.slider(
+                "Pitch Spin Rate", 
+                data["release_spin_rate"].min(),
+                data["release_spin_rate"].max(), 
+                data["release_spin_rate"].median()
+                )
+            p_cat = st.selectbox("Pitch Category", list(data["pitch_cat"].unique()))
+            balls = st.selectbox("Balls", list(data["balls"].unique()))
+            strikes = st.selectbox("Strikes", list(data["strikes"].unique()))
+            inning = st.selectbox("Inning", list(data["inning"].unique()))
+            outs = st.selectbox("Outs", list(data["outs_when_up"].unique()))
+            n_thruorder_pitcher = st.selectbox(
+                "Times Through Order", sorted(data["n_thruorder_pitcher"].dropna().unique())
+            )
+            sz_top = st.slider(
+                "Strike Zone Top (ft)",
+                float(data["sz_top"].min()),
+                float(data["sz_top"].max()),
+                float(data["sz_top"].median()),
+                step=0.1,
+            )
+            sz_bot = st.slider(
+                "Strike Zone Bottom (ft)",
+                float(data["sz_bot"].min()),
+                float(data["sz_bot"].max()),
+                float(data["sz_bot"].median()),
+                step=0.1,
+            )
+            called_strike = st.selectbox(
+                "Called Strike (1=yes/0=No)", data["called_strike"].dropna().unique()
+            )
+            pitch_number = st.slider(
+            "Pitch Number",
+            int(data["pitch_number"].min()),
+            int(data["pitch_number"].max()),
+            int(data["pitch_number"].median()),
+            step=1,
+                )
+            pitcher_days_since_prev_game = st.slider(
+                "Days Since Previous Game",
+                int(data["pitcher_days_since_prev_game"].min()),
+                int(data["pitcher_days_since_prev_game"].max()),
+                int(data["pitcher_days_since_prev_game"].median()),
+                step=1,
+)
+            hp_official_name = st.selectbox(
+                "Home Plate Umpire", data["hp_official_name"].dropna().unique()
+            )
+
+            hp_official_id =  model["ump_map"][hp_official_name]
+            high    = st.checkbox("High")
+            low     = st.checkbox("Low")
+            inside  = st.checkbox("Inside")
+            outside = st.checkbox("Outside")
+            
+
+            submitted = st.form_submit_button("Predict")
+
+    def summarize(df, batter_hand):
+        grouped = df.groupby(["zone_col", "zone_row"])
+        zones = pd.DataFrame({
+            "n_pitches": grouped.size(),
+            "wrong_rate": grouped["wrong_call"].mean(),
+            "model_score": grouped["pred_prob"].mean(),
+        })
+
+        # Make sure all 25 zones are there
+        all_zones = pd.MultiIndex.from_product([range(-2, 3), range(1, 6)],
+                                            names=["zone_col", "zone_row"])
+        zones = zones.reindex(all_zones).reset_index()
+        zones["n_pitches"] = zones["n_pitches"].fillna(0).astype(int)
+        zones["enough_data"] = zones["n_pitches"] >= MIN_PITCHES
+
+        names = [zone_name(c, r, batter_hand) for c, r in zip(zones["zone_col"], zones["zone_row"])]
+        zones["short_name"] = [n[0] for n in names]
+        zones["long_name"] = [n[1] for n in names]
+        return zones  
+
+    def predict_zones(B,user_vals):
+        hand = user_vals['stand']
+        rows = []
+        keys = []
+        for row in range (1,6):
+            for col in range(-2,3):
+                batter_col = -col if hand == "L" else col
+                cell = (batter_col + 2) + ( (row - 1) * 5)
+                r = {
+                **B["defaults"], 
+                **user_vals, 
+                }
+                rows.append(r)
+                keys.append((col,row))
+        X = pd.DataFrame(rows)[list(B["dtypes"])].astype(B["dtypes"])
+        prob = B["model"].predict_proba(X)[:, 1]
+        pred_df = pd.DataFrame(keys, columns=["zone_col", "zone_row"]).assign(wrong_call=prob, pred_prob=prob)
+        zones = summarize(pred_df, hand)
+        zones["enough_data"] = True
+        zones["n_pitches"] = 0
+        return zones
+
+    # st.write(model["ump_map"])
+    # st.dataframe(data)
+    # st.dataframe(pd.Series(model["ump_map"], name="hp_official_id"))
+
+    if submitted:
+        user_vals = {
+        "release_speed": speed,
+        "release_spin_rate": spin,
+        "pitch_cat": p_cat,
+        "balls": balls,
+        "strikes": strikes,
+        "inning": inning,
+        "outs_when_up": outs,
+        "stand": stand,
+        "p_throws": p_throws,
+        "n_thruorder_pitcher": n_thruorder_pitcher,
+        "sz_top": sz_top,
+        "sz_bot": sz_bot,
+        "called_strike": called_strike,
+        "pitch_number": pitch_number,
+        "pitcher_days_since_prev_game": pitcher_days_since_prev_game,
+        "hp_official_id": hp_official_id,
+        "High": high,
+        "Low": low,
+        "Inside": inside,
+        "Outside": outside,
+        }
+        zones = predict_zones(model, user_vals)
+        chance_wrong = zones["wrong_rate"].mean()
+        st.markdown(
+    f"<div style='font-size:56px; font-weight:700'>{chance_wrong:.2%}</div>",
+    unsafe_allow_html=True,
+)
+        st.caption("Average chance a call is wrong")
+
+        #st.dataframe(zones)
+        assert len(zones) == 25 and zones["wrong_rate"].between(0, 1).all()
+        #pressed    = st.form_submit_button("Predict")
 
 
-
-if mode == "Historical data":
+if mode == "Historical data w/o Clustering":
     render_hist()
+if mode == "Historical data w/Clustering":
+    render_hist_cluster()
 else:
     render_predict()
