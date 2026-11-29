@@ -157,6 +157,7 @@ To rebuild everything run the notebooks/scripts in this order.
 
 3. Go to Final Model folder:
     1. [Final Model/xgb.ipynb](<Final Model/xgb.ipynb>) (Takes 5-10 min to run)
+    2. [Final Model/xgb_withcluster.ipynb](<Final Model/xgb_withcluster.ipynb>) (Takes about 45 min to run)
 
 4. Go to viz folder:
     1. [viz/viz.ipynb](viz/viz.ipynb)
