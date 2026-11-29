@@ -14,8 +14,13 @@ The code is organized in a series of Jupyter notebooks. All notebook paths are r
  ┣ 📂App
  ┃ ┣ 📂data
  ┃ ┃ ┣ 📜.gitkeep
- ┃ ┃ ┗ 📜2025_preds_data.parquet
- ┃ ┗ 📜app.py
+ ┃ ┃ ┣ 📜2025_preds_cluster_data.parquet
+ ┃ ┃ ┣ 📜2025_preds_data.parquet
+ ┃ ┃ ┣ 📜cell_data.csv
+ ┃ ┃ ┣ 📜final_model.pkl
+ ┃ ┃ ┗ 📜final_model_wcluster.pkl
+ ┃ ┣ 📜app.py
+ ┃ ┗ 📜app_old.py
  ┣ 📂Baseline Model Eval
  ┃ ┣ 📜baseline_model_logr.ipynb
  ┃ ┣ 📜baseline_model_nn.ipynb
@@ -49,20 +54,38 @@ The code is organized in a series of Jupyter notebooks. All notebook paths are r
  ┃ ┣ 📜XGB_WrongCall_Confusion.png
  ┃ ┗ 📜XGB_WrongCall_Diagnostics.png
  ┣ 📂Final Model
- ┃ ┗ 📜xgb.ipynb
+ ┃ ┣ 📜xgb.ipynb
+ ┃ ┗ 📜xgb_withcluster.ipynb
  ┣ 📂results
+ ┃ ┣ 📂model_package
+ ┃ ┃ ┣ 📜abs_pipeline.joblib
+ ┃ ┃ ┣ 📜feature_importance.csv
+ ┃ ┃ ┣ 📜feature_schema.json
+ ┃ ┃ ┣ 📜model_metadata.json
+ ┃ ┃ ┣ 📜model_metrics.csv
+ ┃ ┃ ┣ 📜predictions.parquet
+ ┃ ┃ ┣ 📜umpire_state.joblib
+ ┃ ┃ ┗ 📜xgb_model.json
  ┃ ┣ 📂raw
  ┃ ┃ ┣ 📜xgb_baseline_predictions_vs_actuals.csv
- ┃ ┃ ┗ 📜xgb_predictions_vs_actuals.csv
+ ┃ ┃ ┣ 📜xgb_cluster_scored_all.parquet
+ ┃ ┃ ┣ 📜xgb_cluster_scored_test.parquet
+ ┃ ┃ ┣ 📜xgb_cluster_scored_train.parquet
+ ┃ ┃ ┣ 📜xgb_predictions_vs_actuals.csv
+ ┃ ┃ ┗ 📜xgb_predictions_vs_actuals_cluster.csv
  ┃ ┣ 📂stats
  ┃ ┃ ┣ 📜xgb_baseline_metrics.csv
- ┃ ┃ ┗ 📜xgb_metrics.csv
+ ┃ ┃ ┣ 📜xgb_metrics.csv
+ ┃ ┃ ┗ 📜xgb_metrics_cluster.csv
  ┃ ┗ 📜.gitkeep
  ┣ 📂viz
  ┃ ┣ 📜.gitkeep
+ ┃ ┣ 📜2025_preds_cluster_data.parquet
+ ┃ ┣ 📜2025_preds_cluster_summary.csv
  ┃ ┣ 📜2025_preds_data.parquet
  ┃ ┣ 📜2025_preds_summary.csv
- ┃ ┗ 📜viz.ipynb
+ ┃ ┣ 📜viz.ipynb
+ ┃ ┗ 📜viz_cluster.ipynb
  ┣ 📜.gitignore
  ┣ 📜README.md
  ┣ 📜README_OLD.txt
@@ -157,7 +180,7 @@ To rebuild everything run the notebooks/scripts in this order.
 
 3. Go to Final Model folder:
     1. [Final Model/xgb.ipynb](<Final Model/xgb.ipynb>) (Takes 5-10 min to run)
-    2. [Final Model/xgb_withcluster.ipynb](<Final Model/xgb_withcluster.ipynb>) (Takes about 45 min to run)
+    2. [Final Model/xgb_withcluster.ipynb](<Final Model/xgb_withcluster.ipynb>) (Takes ~45 min to run)
 
 4. Go to viz folder:
     1. [viz/viz.ipynb](viz/viz.ipynb)
