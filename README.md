@@ -41,8 +41,6 @@ The code is organized in a series of Jupyter notebooks. All notebook paths are r
  ┃ ┃ ┗ 📜statcast_2025.parquet
  ┃ ┗ 📜.gitkeep
  ┣ 📂Data Collection + EDA
- ┃ ┣ 📂__pycache__
- ┃ ┃ ┗ 📜api_scraper.cpython-311.pyc
  ┃ ┣ 📜api_scraper.py
  ┃ ┣ 📜data_retrevial.ipynb
  ┃ ┣ 📜eda_mmcdowell.ipynb
