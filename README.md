@@ -161,6 +161,7 @@ To rebuild everything run the notebooks/scripts in this order.
 
 4. Go to viz folder:
     1. [viz/viz.ipynb](viz/viz.ipynb)
+    2. [viz/viz_cluster.ipynb](viz/viz_cluster.ipynb)
 5. Run app from root:
     ```
     streamlit run App/app.py
